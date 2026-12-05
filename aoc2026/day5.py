@@ -30,3 +30,13 @@ nums += [f(x) for f in funs for x in sorted(set(nums))]
 nums += [f(x) for f in funs for x in sorted(set(nums))]
 # print(nums)
 print(sum(set(nums)))
+xs = set(nums)
+r = 3
+while True:
+    ys = {x for f in funs for x in map(f, sorted(set(xs))) if x < 10000 and x not in xs}
+    if not ys:
+        break
+    r += 1
+    xs |= ys
+print(r)
+print(sum(xs))
