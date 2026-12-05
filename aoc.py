@@ -359,14 +359,72 @@ def _aoc_main() -> None:
             print("Guessing paste kind from your clipboard metadata...")
             types = subprocess.check_output(("wl-paste", "-l")).decode().split()
             if "text/x-moz-url-priv" in types:
-                url = subprocess.check_output(("wl-paste", "-t", "text/x-moz-url-priv")).decode().strip("\n").replace("\0", "")
+                url = subprocess.check_output(("wl-paste", "-t", "text/x-moz-url-priv"), text=True).strip("\n").replace("\0", "")
+                if not url.startswith("https://adventofcode.com"):
+                    raise SystemExit(f"You appear to have copied some data from an unknown URL: {url!r}\n\nPlease copy the sample data directly from the AOC website, or copy the test data and run with -p samp or -p test")
+                print("Getting data from clipboard...")
+                thetext = subprocess.check_output(("wl-paste",)).decode().strip("\n")
+                assert thetext
+                ctx = subprocess.check_output(("wl-paste", "-t", "text/_moz_htmlcontext"), text=True).replace("\0", "")
+                if '<article class="day-desc">' in ctx:
+                    # Probably sample data
+                    which = 'samp'
+                    i = 1
+                    while input_scanner.has(which):
+                        with open(input_scanner.path(which)) as fp:
+                            if fp.read().strip("\n") == thetext:
+                                break
+                        i += 1
+                        which = f"samp{i}"
+                elif ctx.strip() in ('<html><body></body></html>', '<html><body><pre></pre></body></html>'):
+                    # Probably test data
+                    which = 'test'
+                else:
+                    raise SystemExit(f'Not implemented - please run with -p samp or -p test\n{ctx.strip()}')
             elif "chromium/x-source-url" in types:
                 url = subprocess.check_output(("wl-paste", "-t", "chromium/x-source-url")).decode().strip("\n")
+                url = url.split("#")[0]
+                urlinputmo = re.fullmatch(r'^https://adventofcode\.com/(\d+)/day/(\d+)(/input)?$', url)
+                if (paste or not files) and not urlinputmo:
+                    raise SystemExit(f"You appear to have copied some data from an unknown URL: {url!r}\n\nPlease copy the sample data directly from the AOC website, or copy the test data and run with -p samp or -p test")
+                if urlinputmo:
+                    urlyear = int(urlinputmo.group(1))
+                    urlday = int(urlinputmo.group(2))
+                    isinput = urlinputmo.group(3) or ""
+
+                    cwdyears = re.findall("20[0-2][0-9]", os.getcwd())
+                    if cwdyears:
+                        # There's a year in the path of the cwd, so use that.
+                        theyear: int | None = int(cwdyears[-1])
+                    elif years:
+                        theyear = int(years[0])
+                    else:
+                        theyear = None
+                    if theyear and theyear != urlyear:
+                        raise SystemExit(f"You have copied the input for the wrong year: {url} - you are running the code for year {theyear}, so you should copy from https://adventofcode.com/{theyear}/day/{day or urlday}{isinput}")
+                    if day and urlday != day:
+                        raise SystemExit(f"You have copied the input for the wrong day: {url} - you are running the code for day {day}, so you should copy from https://adventofcode.com/{urlyear}/day/{day}{isinput}")
+
+                    print("Getting data from clipboard...")
+                    thetext = subprocess.check_output(("wl-paste",)).decode().strip("\n")
+                    assert thetext
+
+                    if isinput:
+                        which = "test"
+                    else:
+                        which = "samp"
+                        i = 1
+                        while input_scanner.has(which):
+                            with open(input_scanner.path(which)) as fp:
+                                if fp.read().strip("\n") == thetext:
+                                    break
+                            i += 1
+                            which = f"samp{i}"
             elif paste or not files:
                 cwdyears = re.findall("20[0-2][0-9]", os.getcwd())
                 if cwdyears:
                     # There's a year in the path of the cwd, so use that.
-                    theyear: int | None = int(cwdyears[-1])
+                    theyear = int(cwdyears[-1])
                 elif years:
                     theyear = int(years[0])
                 else:
@@ -386,45 +444,6 @@ def _aoc_main() -> None:
                     f"  {runbase} NAME    to store clipboard contents and run on that input\n\n"
                     f"Input data will be cached as {input_scanner.help_pattern} for subsequent reuse."
                 )
-            else:
-                url = ""
-            url = url.split("#")[0]
-            urlinputmo = re.fullmatch(r'^https://adventofcode\.com/(\d+)/day/(\d+)(/input)?$', url)
-            if urlinputmo:
-                urlyear = int(urlinputmo.group(1))
-                urlday = int(urlinputmo.group(2))
-                isinput = urlinputmo.group(3) or ""
-
-                cwdyears = re.findall("20[0-2][0-9]", os.getcwd())
-                if cwdyears:
-                    # There's a year in the path of the cwd, so use that.
-                    theyear = int(cwdyears[-1])
-                elif years:
-                    theyear = int(years[0])
-                else:
-                    theyear = None
-                if theyear and theyear != urlyear:
-                    raise SystemExit(f"You have copied the input for the wrong year: {url} - you are running the code for year {theyear}, so you should copy from https://adventofcode.com/{theyear}/day/{day or urlday}{isinput}")
-                if day and urlday != day:
-                    raise SystemExit(f"You have copied the input for the wrong day: {url} - you are running the code for day {day}, so you should copy from https://adventofcode.com/{urlyear}/day/{day}{isinput}")
-
-                print(f"Getting data from clipboard...")
-                thetext = subprocess.check_output(("wl-paste",)).decode().strip("\n")
-                assert thetext
-
-                if isinput:
-                    which = "test"
-                else:
-                    which = "samp"
-                    i = 1
-                    while input_scanner.has(which):
-                        with open(input_scanner.path(which)) as fp:
-                            if fp.read().strip("\n") == thetext:
-                                break
-                        i += 1
-                        which = f"samp{i}"
-            elif paste or not files:
-                raise SystemExit(f"You appear to have copied some data from an unknown URL: {url!r}\n\nPlease copy the sample data directly from the AOC website, or copy the test data and run with -p samp or -p test")
 
         else:
             if input_scanner.has(which):
